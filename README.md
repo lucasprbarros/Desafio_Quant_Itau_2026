@@ -1,7 +1,3 @@
-Aqui está a versão consolidada e atualizada do seu `README.md`. O documento foi estruturado como uma verdadeira "esteira de produção", combinando o conteúdo original com as novas seções técnicas. A linguagem foi refinada para garantir que **qualquer pessoa (desde um desenvolvedor até um avaliador de negócios)** consiga entender o fluxo, o propósito das variáveis e o que deve ser feito em seguida.
-
----
-
 # Desafio Itaú Asset Quant AI 2026 — Robô Quantitativo
 
 ## O que é este projeto

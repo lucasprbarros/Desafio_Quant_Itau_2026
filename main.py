@@ -37,19 +37,101 @@ TICKERS = {
 }
 
 START_DATE = "2020-01-01"
-END_DATE = "2026-01-01"
+END_DATE = "2026-07-01"
 
 PARAMS = dict(span0=60, cusum_mult=1.5, num_bars_vertical=40, pt_sl=(1, 1), min_ret=0.0, scale_by_horizon=True)
 
 LOOKBACK = 30
 
 FEATURE_COLS = [
-    'Log_Return', 'HL_Spread', 'CO_Return', 'Rolling_Vol', 'Close_to_Vol',
-    'RSI_14', 'MACD', 'MACD_Signal', 'MACD_Hist', 'ROC_10', 'Stoch_K', 'Stoch_D',
-    'EMA20_50_Diff', 'Close_to_EMA20', 'ADX_14',
-    'ATR_Pct', 'BB_Width', 'BB_Position',
-    'OBV_ROC', 'Relative_Volume',
-    'Ibov_Return', 'USD_Return', 'Selic_Diff',
+
+    # =========================
+    # Retornos
+    # =========================
+    'Log_Return',
+    'HL_Spread',
+    'CO_Return',
+
+    # =========================
+    # Volatilidade
+    # =========================
+    'Rolling_Vol',
+    'Rolling_Vol_60',
+    'Rolling_Vol_120',
+
+    'Close_to_Vol',
+    'Close_to_Vol_60',
+    'Close_to_Vol_120',
+
+    'ATR_Pct',
+    'ATR50_Pct',
+    'ATR100_Pct',
+
+    # =========================
+    # Momentum
+    # =========================
+    'RSI_14',
+    'RSI_50',
+    'RSI_100',
+
+    'MACD',
+    'MACD_Signal',
+    'MACD_Hist',
+
+    'ROC_10',
+    'ROC_30',
+    'ROC_60',
+
+    'Stoch_K',
+    'Stoch_D',
+
+
+    # =========================
+    # Tendência
+    # =========================
+    'EMA20_50_Diff',
+    'EMA50_200_Diff',
+
+    'Close_to_EMA20',
+    'Close_to_EMA100',
+    'Close_to_EMA200',
+
+    'ADX_14',
+    'ADX_50',
+
+
+    # =========================
+    # Bollinger
+    # =========================
+    'BB_Width',
+    'BB_Position',
+
+    'BB50_Width',
+    'BB50_Position',
+
+
+    # =========================
+    # Volume
+    # =========================
+    'OBV_ROC',
+    'OBV_ROC_30',
+    'OBV_ROC_60',
+
+    'Relative_Volume',
+    'Relative_Volume_60',
+
+
+    # =========================
+    # Macro
+    # =========================
+    'Ibov_Return',
+    'USD_Return',
+    'Selic_Diff',
+
+
+    # =========================
+    # Regime
+    # =========================
     'Volatility_Regime',
 ]
 

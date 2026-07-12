@@ -199,7 +199,7 @@ A ACF será aplicada principalmente sobre os **retornos dos ativos** e sobre os 
 
 Sequência definida com base nos critérios do edital:
 
-1. **Treinar:** Ajustar o modelo com dados históricos do ano de **2024**.
+1. **Treinar:** Ajustar o modelo com dados históricos do ano de **2024** (a definir).
 2. **Validar:** Ajustar hiperparâmetros e monitorar a performance com dados de **2025**.
 3. **Testar:** Executar o *backtest* final simulando operações reais no ano de **2026**, medindo o retorno acumulado da estratégia contra o **CDI** (benchmark livre de risco do mercado nacional).
 

@@ -216,3 +216,18 @@ print("\nShapes finais:")
 print("X_train:", X_train.shape, "| y_train:", y_train.shape)
 print("X_test:", X_test.shape, "| y_test:", y_test.shape)
 print("Salvo em:", out_path)
+
+X_tr = np.load("processed_data/X_train.npy")
+y_tr = np.load("processed_data/y_train.npy")
+
+X_te = np.load("processed_data/X_test.npy")
+y_te = np.load("processed_data/y_test.npy")
+
+# Verificando os dados carregados
+print("X_train:", X_tr.shape)
+print("y_train:", y_tr.shape)
+print("X_test:", X_te.shape)
+print("y_test:", y_te.shape)
+
+print("Classes em y_train:", np.unique(y_tr))
+print("Classes em y_test:", np.unique(y_te))

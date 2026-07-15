@@ -1,0 +1,35 @@
+# =========================
+# Python
+# =========================
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Ambiente virtual
+.venv/
+venv/
+env/
+
+# VS Code
+.vscode/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# =========================
+# Dados gerados
+# =========================
+processed_data/
+analysis_graphs/
+
+# Caso queira manter as pastas vazias,
+# remova as linhas acima e ignore apenas os arquivos:
+# processed_data/*.npy
+# analysis_graphs/*.png
+
+# =========================
+# Arquivos do sistema
+# =========================
+.DS_Store
+Thumbs.db

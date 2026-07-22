@@ -15,7 +15,7 @@ def get_daily_vol(close: pd.Series, span0: int = 100) -> pd.Series:
 def cusum_filter(close: pd.Series, threshold) -> pd.DatetimeIndex:
     """Filtro CUSUM simétrico para gerar os eventos (tEvents) (Snippet 2.4)."""
     t_events, s_pos, s_neg = [], 0, 0
-    diff = close.diff().dropna()
+    diff = close.pct_change().dropna()  # retorno, não diferença absoluta -- casa unidade com get_daily_vol
     is_series = isinstance(threshold, pd.Series)
 
     for t in diff.index:
@@ -80,7 +80,10 @@ def get_events(close, t_events, pt_sl, trgt, min_ret=0.0, t1=None, side=None) ->
     events = pd.concat({'t1': t1.reindex(trgt.index), 'trgt': trgt, 'side': side_}, axis=1).dropna(subset=['trgt'])
 
     df0 = apply_pt_sl_on_t1(close, events, pt_sl_)
-    events['t1'] = df0[['sl', 'pt', 't1']].dropna(how='all').min(axis=1)
+    first_touch = df0[['sl', 'pt', 't1']].dropna(how='all')
+    events['t1'] = first_touch.min(axis=1)
+    # qual barreira foi tocada primeiro: 'sl', 'pt' ou 't1' (vertical/tempo)
+    events['barrier'] = first_touch.idxmin(axis=1)
 
     if side is None:
         events = events.drop('side', axis=1)
@@ -96,13 +99,14 @@ def get_bins(events: pd.DataFrame, close: pd.Series) -> pd.DataFrame:
     out = pd.DataFrame(index=events_.index)
     out['ret'] = px.loc[events_['t1'].values].values / px.loc[events_.index] - 1
     out['t1'] = events_['t1']          # <-- ADICIONADO: necessário para purge no validation.py
+    out['barrier'] = events_['barrier']  # qual barreira resolveu o evento: 'sl', 'pt' ou 't1'
 
     if 'side' in events_:
         out['ret'] *= events_['side']
 
     out['bin'] = np.sign(out['ret'])
-    if 'side' not in events_:
-        out.loc[out['ret'] == 0, 'bin'] = 0
+    # rótulo 0 = evento resolvido pela barreira vertical (tempo), não pelo sinal do retorno
+    out.loc[out['barrier'] == 't1', 'bin'] = 0
     if 'side' in events_:
         out['side'] = events_['side']
 
@@ -174,4 +178,3 @@ def label_all_assets(series_dir: str, labels_dir: str, params: dict) -> pd.DataF
     combined.to_csv(os.path.join(labels_dir, 'all_assets_labels.csv'))
     print(f"\nTotal de eventos rotulados: {len(combined)}")
     return combined
-

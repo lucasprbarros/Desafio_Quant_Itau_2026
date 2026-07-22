@@ -39,7 +39,7 @@ TICKERS = {
 START_DATE = "2020-01-01"
 END_DATE = "2026-07-01"
 
-PARAMS = dict(span0=60, cusum_mult=1.5, num_bars_vertical=40, pt_sl=(1, 1), min_ret=0.0, scale_by_horizon=True)
+PARAMS = dict(span0=60, cusum_mult=1.5, num_bars_vertical=40, pt_sl=(0.6, 0.6), min_ret=0.0, scale_by_horizon=True)
 
 LOOKBACK = 30
 

@@ -109,3 +109,58 @@ def split_all_assets(samples_by_asset: dict, test_frac: float = 0.2, embargo_fra
         offset += len(t1_series)
 
     return np.concatenate(train_idx_global), np.concatenate(test_idx_global)
+
+
+def calendar_split_all_assets(samples_by_asset: dict, train_end_date: str = "2024-12-31", val_end_date: str = "2025-12-31", embargo_frac: float = 0.01):
+    """Aplica split por datas de calendário (Treino <= 2024, Validação em 2025, Teste >= 2026)
+    POR ATIVO, com purge (remove vazamento de t1) e embargo nas duas fronteiras temporais.
+
+    samples_by_asset : dict {asset_name: t1_series_do_ativo} na MESMA ordem em
+        que os arrays X/y daquele ativo foram concatenados em load_all_assets.
+    """
+    train_idx_global, val_idx_global, test_idx_global = [], [], []
+    offset = 0
+
+    for asset, t1_series in samples_by_asset.items():
+        n = len(t1_series)
+        embargo = int(n * embargo_frac)
+        t0_dates = t1_series.index
+
+        # Filtros iniciais por data de início do evento (t0)
+        test_mask = t0_dates >= pd.to_datetime(val_end_date) + pd.Timedelta(days=1)
+        test_idx = np.where(test_mask)[0]
+
+        val_mask = (t0_dates >= pd.to_datetime(train_end_date) + pd.Timedelta(days=1)) & (t0_dates <= pd.to_datetime(val_end_date))
+        val_idx = np.where(val_mask)[0]
+
+        train_mask = t0_dates <= pd.to_datetime(train_end_date)
+        train_idx = np.where(train_mask)[0]
+
+        # PURGE + EMBARGO entre Validação e Teste
+        if len(test_idx) > 0:
+            test_start_date = t0_dates[test_idx[0]]
+            val_t1_vals = t1_series.iloc[val_idx].values
+            val_leak = val_t1_vals >= np.datetime64(test_start_date)
+            val_idx = val_idx[~val_leak]
+
+            if embargo > 0 and len(val_idx) > 0:
+                val_idx = val_idx[val_idx < (test_idx[0] - embargo)]
+
+        # PURGE + EMBARGO entre Treino e Validação
+        if len(val_idx) > 0:
+            val_start_date = t0_dates[val_idx[0]]
+            train_t1_vals = t1_series.iloc[train_idx].values
+            train_leak = train_t1_vals >= np.datetime64(val_start_date)
+            train_idx = train_idx[~train_leak]
+
+            if embargo > 0 and len(train_idx) > 0:
+                train_idx = train_idx[train_idx < (val_idx[0] - embargo)]
+
+        train_idx_global.append(train_idx + offset)
+        val_idx_global.append(val_idx + offset)
+        test_idx_global.append(test_idx + offset)
+        offset += n
+
+    return (np.concatenate(train_idx_global), 
+            np.concatenate(val_idx_global), 
+            np.concatenate(test_idx_global))

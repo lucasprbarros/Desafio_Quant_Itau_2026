@@ -14,7 +14,7 @@ from features import add_features
 from macro import download_all_macro, add_macro
 from regime import add_regime
 from dataset import load_all_assets, scale_features, save_dataset
-from validation import split_all_assets
+from validation import split_all_assets, calendar_split_all_assets
 
 # ============================================================
 # CONFIGURAÇÃO DO EXPERIMENTO
@@ -39,100 +39,21 @@ TICKERS = {
 START_DATE = "2020-01-01"
 END_DATE = "2026-07-01"
 
-PARAMS = dict(span0=60, cusum_mult=1.5, num_bars_vertical=40, pt_sl=(1, 1), min_ret=0.0, scale_by_horizon=True)
+PARAMS = dict(span0=60, cusum_mult=1.5, num_bars_vertical=15, pt_sl=(0.65, 0.65), min_ret=0.0, scale_by_horizon=True)
 
-LOOKBACK = 30
+LOOKBACK = 15
 
 FEATURE_COLS = [
-
-    # =========================
-    # Retornos
-    # =========================
     'Log_Return',
     'HL_Spread',
-    'CO_Return',
-
-    # =========================
-    # Volatilidade
-    # =========================
     'Rolling_Vol',
-    'Rolling_Vol_60',
-    'Rolling_Vol_120',
-
-    'Close_to_Vol',
-    'Close_to_Vol_60',
-    'Close_to_Vol_120',
-
     'ATR_Pct',
-    'ATR50_Pct',
-    'ATR100_Pct',
-
-    # =========================
-    # Momentum
-    # =========================
     'RSI_14',
-    'RSI_50',
-    'RSI_100',
-
-    'MACD',
-    'MACD_Signal',
     'MACD_Hist',
-
-    'ROC_10',
-    'ROC_30',
-    'ROC_60',
-
-    'Stoch_K',
-    'Stoch_D',
-
-
-    # =========================
-    # Tendência
-    # =========================
     'EMA20_50_Diff',
-    'EMA50_200_Diff',
-
-    'Close_to_EMA20',
-    'Close_to_EMA100',
-    'Close_to_EMA200',
-
-    'ADX_14',
-    'ADX_50',
-
-
-    # =========================
-    # Bollinger
-    # =========================
-    'BB_Width',
     'BB_Position',
-
-    'BB50_Width',
-    'BB50_Position',
-
-
-    # =========================
-    # Volume
-    # =========================
-    'OBV_ROC',
-    'OBV_ROC_30',
-    'OBV_ROC_60',
-
     'Relative_Volume',
-    'Relative_Volume_60',
-
-
-    # =========================
-    # Macro
-    # =========================
-    'Ibov_Return',
-    'USD_Return',
-    'Selic_Diff',
-
-
-    # =========================
-    # Regime
-    # =========================
-    'Volatility_Regime',
+    'Ibov_Return'
 ]
 
 # ============================================================
@@ -166,53 +87,75 @@ def build_asset_df(df):
 data_by_asset = load_all_assets(SERIES_DIR, LABELS_DIR, build_asset_df, FEATURE_COLS, lookback=LOOKBACK)
 
 # ============================================================
-# 6) SPLIT TEMPORAL COM PURGE + EMBARGO, POR ATIVO
+# 6) SPLIT TEMPORAL COM PURGE + EMBARGO, POR ATIVO (CALENDÁRIO)
 # ============================================================
 t1_by_asset = {asset: t1 for asset, (X, y, t1) in data_by_asset.items()}
-train_idx, test_idx = split_all_assets(t1_by_asset, test_frac=0.2, embargo_frac=0.01)
+train_idx, val_idx, test_idx = calendar_split_all_assets(t1_by_asset, train_end_date="2024-12-31", val_end_date="2025-12-31", embargo_frac=0.01)
 
 X_all = np.concatenate([X for X, y, t1 in data_by_asset.values()], axis=0)
 y_all = np.concatenate([y for X, y, t1 in data_by_asset.values()], axis=0)
 
-X_train, X_test = X_all[train_idx], X_all[test_idx]
-y_train, y_test = y_all[train_idx], y_all[test_idx]
+X_train, X_val, X_test = X_all[train_idx], X_all[val_idx], X_all[test_idx]
+y_train, y_val, y_test = y_all[train_idx], y_all[val_idx], y_all[test_idx]
 
 # ============================================================
 # 7) ESCALAR E SALVAR
 # ============================================================
-X_train, X_test, scaler = scale_features(X_train, X_test)
-out_path = save_dataset(X_train, X_test, y_train, y_test, OUTPUT_DIR)
+X_train, X_val, X_test, scaler = scale_features(X_train, X_val, X_test)
+out_path = save_dataset(X_train, X_val, X_test, y_train, y_val, y_test, OUTPUT_DIR)
 
 # ============================================================
 # 8) VERIFICAÇÕES DE INTEGRIDADE (não pular isso)
 # ============================================================
 import collections
 
-print("\n--- Verificação 1: vazamento (purge) entre treino e teste ---")
+print("\n--- Verificação 1: vazamento (purge) entre Treino, Validação e Teste ---")
+offset = 0
 for asset, t1_series in t1_by_asset.items():
     n = len(t1_series)
-    split = int(n * (1 - 0.2))
-    test_start_date = t1_series.index[split]
-
-    train_before_test = t1_series.iloc[:split][t1_series.iloc[:split] < np.datetime64(test_start_date)]
-    train_t1_max = train_before_test.max() if len(train_before_test) > 0 else pd.NaT
-
-    if pd.notna(train_t1_max) and train_t1_max >= test_start_date:
-        print(f"  [VAZAMENTO] {asset}: t1 do treino ({train_t1_max}) invade o teste (início {test_start_date})")
+    
+    # Obter os índices locais para este ativo
+    asset_train_idx = train_idx[(train_idx >= offset) & (train_idx < offset + n)] - offset
+    asset_val_idx = val_idx[(val_idx >= offset) & (val_idx < offset + n)] - offset
+    asset_test_idx = test_idx[(test_idx >= offset) & (test_idx < offset + n)] - offset
+    
+    # 1. Vazamento do Treino para Validação
+    if len(asset_val_idx) > 0 and len(asset_train_idx) > 0:
+        val_start_date = t1_series.index[asset_val_idx].min()
+        train_t1_max = t1_series.iloc[asset_train_idx].max()
+        if pd.notna(train_t1_max) and train_t1_max >= val_start_date:
+            print(f"  [VAZAMENTO] {asset}: t1 do Treino ({train_t1_max}) invade a Validação (início {val_start_date})")
+        else:
+            print(f"  [OK] {asset}: Treino -> Validação sem overlap (t1_max={train_t1_max} < val_start={val_start_date})")
     else:
-        print(f"  [OK] {asset}: sem overlap detectado")
+        print(f"  [OK] {asset}: Treino -> Validação (sem dados suficientes para avaliar)")
+        
+    # 2. Vazamento da Validação para Teste
+    if len(asset_test_idx) > 0 and len(asset_val_idx) > 0:
+        test_start_date = t1_series.index[asset_test_idx].min()
+        val_t1_max = t1_series.iloc[asset_val_idx].max()
+        if pd.notna(val_t1_max) and val_t1_max >= test_start_date:
+            print(f"  [VAZAMENTO] {asset}: t1 da Validação ({val_t1_max}) invade o Teste (início {test_start_date})")
+        else:
+            print(f"  [OK] {asset}: Validação -> Teste sem overlap (t1_max={val_t1_max} < test_start={test_start_date})")
+    else:
+        print(f"  [OK] {asset}: Validação -> Teste (sem dados suficientes para avaliar)")
+        
+    offset += n
 
 print("\n--- Verificação 2: NaN / Inf nos dados finais ---")
-for name, arr in [("X_train", X_train), ("X_test", X_test)]:
+for name, arr in [("X_train", X_train), ("X_val", X_val), ("X_test", X_test)]:
     n_nan, n_inf = np.isnan(arr).sum(), np.isinf(arr).sum()
     status = "OK" if (n_nan == 0 and n_inf == 0) else "ATENÇÃO"
     print(f"  [{status}] {name}: NaN={n_nan}, Inf={n_inf}")
 
 print("\n--- Verificação 3: balanceamento de classes ---")
-print("  Treino:", dict(collections.Counter(y_train)))
-print("  Teste :", dict(collections.Counter(y_test)))
+print("  Treino   :", dict(collections.Counter(y_train)))
+print("  Validação:", dict(collections.Counter(y_val)))
+print("  Teste    :", dict(collections.Counter(y_test)))
 
 print("\nShapes finais:")
 print("X_train:", X_train.shape, "| y_train:", y_train.shape)
-print("X_test:", X_test.shape, "| y_test:", y_test.shape)
+print("X_val:  ", X_val.shape, "| y_val:  ", y_val.shape)
+print("X_test: ", X_test.shape, "| y_test: ", y_test.shape)
 print("Salvo em:", out_path)

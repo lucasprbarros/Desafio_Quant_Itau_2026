@@ -29,7 +29,7 @@ def build_windows(df: pd.DataFrame, feature_cols: list, label_col: str = 'bin',
     return np.array(X_3D), np.array(y_aligned), pd.Series(t1_aligned, index=pd.DatetimeIndex(dates_aligned))
 
 
-def process_single_asset(price_path, label_path, feature_fn, feature_cols, lookback=30):
+def process_single_asset(price_path, label_path, feature_fn, feature_cols, lookback=30, asset_name=""):
     """Carrega o preço, aplica feature_fn, junta com o rótulo (coluna 'bin' + 't1')
     e monta as janelas. Retorna X, y, t1_series (t1_series indexada pela data
     da última barra de cada janela -- usada depois pelo purge)."""
@@ -41,6 +41,11 @@ def process_single_asset(price_path, label_path, feature_fn, feature_cols, lookb
     # junta explicitamente pelas colunas certas -- nunca por posição/columns[0]
     df = df.join(labels[['bin', 't1']], how='inner')
     df['t1'] = pd.to_datetime(df['t1'])
+    
+    if asset_name:
+        out_dir = Path('processed_data')
+        out_dir.mkdir(exist_ok=True)
+        df.to_csv(out_dir / f"{asset_name}_processed.csv")
 
     return build_windows(df, feature_cols, label_col='bin', t1_col='t1', lookback=lookback)
 
@@ -60,7 +65,7 @@ def load_all_assets(series_dir, labels_dir, feature_fn, feature_cols, lookback=3
         if label_file.exists():
             print(f"Processando: {asset_name}...")
             X_asset, y_asset, t1_asset = process_single_asset(
-                file_path, label_file, feature_fn, feature_cols, lookback
+                file_path, label_file, feature_fn, feature_cols, lookback, asset_name
             )
             if X_asset is not None:
                 data_by_asset[asset_name] = (X_asset, y_asset, t1_asset)
@@ -70,22 +75,25 @@ def load_all_assets(series_dir, labels_dir, feature_fn, feature_cols, lookback=3
     return data_by_asset
 
 
-def scale_features(X_train, X_test):
-    """Ajusta o StandardScaler SOMENTE no treino e aplica em treino e teste."""
+def scale_features(X_train, X_val, X_test):
+    """Ajusta o StandardScaler SOMENTE no treino e aplica em treino, validação e teste."""
     scaler = StandardScaler()
     scaler.fit(X_train.reshape(-1, X_train.shape[-1]))
 
     X_train_scaled = scaler.transform(X_train.reshape(-1, X_train.shape[-1])).reshape(X_train.shape)
+    X_val_scaled = scaler.transform(X_val.reshape(-1, X_val.shape[-1])).reshape(X_val.shape)
     X_test_scaled = scaler.transform(X_test.reshape(-1, X_test.shape[-1])).reshape(X_test.shape)
 
-    return X_train_scaled, X_test_scaled, scaler
+    return X_train_scaled, X_val_scaled, X_test_scaled, scaler
 
 
-def save_dataset(X_train, X_test, y_train, y_test, output_dir="processed_data"):
+def save_dataset(X_train, X_val, X_test, y_train, y_val, y_test, output_dir="processed_data"):
     output_path = Path(output_dir)
     output_path.mkdir(exist_ok=True)
     np.save(output_path / "X_train.npy", X_train)
     np.save(output_path / "y_train.npy", y_train)
+    np.save(output_path / "X_val.npy", X_val)
+    np.save(output_path / "y_val.npy", y_val)
     np.save(output_path / "X_test.npy", X_test)
     np.save(output_path / "y_test.npy", y_test)
     return output_path.resolve()

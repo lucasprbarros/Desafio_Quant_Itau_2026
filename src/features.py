@@ -155,9 +155,9 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
 
     macd_line, signal_line, hist = _macd(close)
 
-    df['MACD'] = macd_line
-    df['MACD_Signal'] = signal_line
-    df['MACD_Hist'] = hist
+    df['MACD'] = macd_line / close
+    df['MACD_Signal'] = signal_line / close
+    df['MACD_Hist'] = hist / close
 
     df['ROC_10'] = close.pct_change(10) * 100
     df['ROC_30'] = close.pct_change(30) * 100

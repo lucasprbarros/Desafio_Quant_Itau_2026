@@ -30,6 +30,13 @@ LEARNING_RATE = 1e-3
 PATIENCE = 15
 WEIGHT_DECAY = 1e-4
 
+# A11: problema de 3 classes -- o rótulo 0 (barreira de tempo) agora tem
+# significado real (ver labeling.py get_bins), então ele entra como uma
+# classe própria em vez de ser descartado por padrão. Mapeamento:
+#   -1 (queda) -> 0, 0 (neutro/tempo) -> 1, 1 (alta) -> 2
+NUM_CLASSES = 3
+LABEL_MAP = {-1: 0, 0: 1, 1: 2}
+
 print("Dispositivo utilizado:", DEVICE)
 
 
@@ -489,6 +496,11 @@ def evaluate_test(
 
         "auc_roc": roc_auc_score(
             y_true,
+            y_prob,
+            multi_class="ovr",
+            average="macro"
+        ) if y_prob.shape[1] > 2 else roc_auc_score(
+            y_true,
             y_prob[:, 1]
         )
     }
@@ -528,15 +540,21 @@ if __name__ == "__main__":
     # 1. CARREGAR OS DADOS
     # --------------------------------------------------------
 
-    X = np.load(
+    X_train = np.load(
         "processed_data/X_train.npy"
     )
 
-
-    y = np.load(
+    y_train = np.load(
         "processed_data/y_train.npy"
     )
 
+    X_val = np.load(
+        "processed_data/X_val.npy"
+    )
+
+    y_val = np.load(
+        "processed_data/y_val.npy"
+    )
 
     X_test = np.load(
         "processed_data/X_test.npy"
@@ -550,195 +568,6 @@ if __name__ == "__main__":
 
     print(
         "\nDados carregados:"
-    )
-
-
-    print(
-        "X:",
-        X.shape
-    )
-
-
-    print(
-        "y:",
-        y.shape
-    )
-
-
-    print(
-        "X_test:",
-        X_test.shape
-    )
-
-
-    print(
-        "y_test:",
-        y_test.shape
-    )
-
-
-    print(
-        "\nDistribuição original do treino:"
-    )
-
-
-    print(
-        np.unique(
-            y,
-            return_counts=True
-        )
-    )
-
-
-    print(
-        "\nDistribuição original do teste:"
-    )
-
-
-    print(
-        np.unique(
-            y_test,
-            return_counts=True
-        )
-    )
-
-
-    # --------------------------------------------------------
-    # 2. REMOVER A CLASSE NEUTRA
-    # --------------------------------------------------------
-
-    train_mask = (
-        y != 0
-    )
-
-
-    test_mask = (
-        y_test != 0
-    )
-
-
-    X = X[
-        train_mask
-    ]
-
-
-    y = y[
-        train_mask
-    ]
-
-
-    X_test = X_test[
-        test_mask
-    ]
-
-
-    y_test = y_test[
-        test_mask
-    ]
-
-
-    print(
-        "\nApós remover classe neutra:"
-    )
-
-
-    print(
-        "X:",
-        X.shape
-    )
-
-
-    print(
-        "y:",
-        y.shape
-    )
-
-
-    print(
-        "X_test:",
-        X_test.shape
-    )
-
-
-    print(
-        "y_test:",
-        y_test.shape
-    )
-
-
-    # --------------------------------------------------------
-    # 3. REMAPEAR
-    #
-    # -1 → 0
-    # +1 → 1
-    # --------------------------------------------------------
-
-    y = (
-        y == 1
-    ).astype(
-        np.int64
-    )
-
-
-    y_test = (
-        y_test == 1
-    ).astype(
-        np.int64
-    )
-
-
-    print(
-        "\nClasses após remapeamento:"
-    )
-
-
-    print(
-        np.unique(
-            y
-        )
-    )
-
-
-    print(
-        np.unique(
-            y_test
-        )
-    )
-
-
-    # --------------------------------------------------------
-    # 4. SPLIT TEMPORAL
-    # --------------------------------------------------------
-
-    split_idx = int(
-        len(X)
-        *
-        0.8
-    )
-
-
-    X_train = X[
-        :split_idx
-    ]
-
-
-    y_train = y[
-        :split_idx
-    ]
-
-
-    X_val = X[
-        split_idx:
-    ]
-
-
-    y_val = y[
-        split_idx:
-    ]
-
-
-    print(
-        "\nDivisão temporal:"
     )
 
 
@@ -778,13 +607,97 @@ if __name__ == "__main__":
     )
 
 
+    print(
+        "\nDistribuição original do treino:"
+    )
+
+
+    print(
+        np.unique(
+            y_train,
+            return_counts=True
+        )
+    )
+
+
+    print(
+        "\nDistribuição original da validação:"
+    )
+
+
+    print(
+        np.unique(
+            y_val,
+            return_counts=True
+        )
+    )
+
+
+    print(
+        "\nDistribuição original do teste:"
+    )
+
+
+    print(
+        np.unique(
+            y_test,
+            return_counts=True
+        )
+    )
+
+
     # --------------------------------------------------------
-    # 5. DISTRIBUIÇÃO DAS CLASSES
+    # 2. REMAPEAR PARA 3 CLASSES (A11)
+    #
+    # A classe neutra (0) NÃO é mais descartada -- ela agora representa um
+    # evento resolvido pela barreira de tempo (ver labeling.py get_bins), um
+    # rótulo com significado real, não sign(ret)==0. Mapeamento de rótulo
+    # original -> índice de classe do modelo:
+    #   -1 (queda) -> 0
+    #    0 (neutro/tempo) -> 1
+    #   +1 (alta) -> 2
+    # --------------------------------------------------------
+
+    y_train = np.vectorize(LABEL_MAP.get)(y_train).astype(np.int64)
+    y_val = np.vectorize(LABEL_MAP.get)(y_val).astype(np.int64)
+    y_test = np.vectorize(LABEL_MAP.get)(y_test).astype(np.int64)
+
+    print(
+        "\nClasses após remapeamento (0=queda, 1=neutro, 2=alta):"
+    )
+
+
+    print(
+        np.unique(
+            y_train,
+            return_counts=True
+        )
+    )
+
+
+    print(
+        np.unique(
+            y_val,
+            return_counts=True
+        )
+    )
+
+
+    print(
+        np.unique(
+            y_test,
+            return_counts=True
+        )
+    )
+
+
+    # --------------------------------------------------------
+    # 3. DISTRIBUIÇÃO DAS CLASSES
     # --------------------------------------------------------
 
     class_counts = np.bincount(
         y_train,
-        minlength=2
+        minlength=NUM_CLASSES
     )
 
 
@@ -802,7 +715,7 @@ if __name__ == "__main__":
         len(y_train)
         /
         (
-            2
+            NUM_CLASSES
             *
             class_counts
         )
@@ -827,7 +740,7 @@ if __name__ == "__main__":
 
 
     # --------------------------------------------------------
-    # 6. DATASETS
+    # 5. DATASETS
     # --------------------------------------------------------
 
     train_dataset = FinancialDataset(
@@ -849,7 +762,7 @@ if __name__ == "__main__":
 
 
     # --------------------------------------------------------
-    # 7. DATALOADERS
+    # 6. DATALOADERS
     # --------------------------------------------------------
 
     train_loader = DataLoader(
@@ -874,14 +787,14 @@ if __name__ == "__main__":
 
 
     # --------------------------------------------------------
-    # 8. CRIAR MODELO
+    # 7. CRIAR MODELO
     # --------------------------------------------------------
 
     model = FinancialGRU(
         input_dim=X_train.shape[2],
         hidden_dim=64,
         num_layers=2,
-        num_classes=2,
+        num_classes=NUM_CLASSES,
         dropout=0.3
     )
 
@@ -898,7 +811,7 @@ if __name__ == "__main__":
 
 
     # --------------------------------------------------------
-    # 9. TREINAR
+    # 8. TREINAR
     # --------------------------------------------------------
 
     model = train_model(
@@ -910,7 +823,7 @@ if __name__ == "__main__":
 
 
     # --------------------------------------------------------
-    # 10. TESTAR
+    # 9. TESTAR
     # --------------------------------------------------------
 
     evaluate_test(
